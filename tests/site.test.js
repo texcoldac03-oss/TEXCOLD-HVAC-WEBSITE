@@ -68,6 +68,16 @@ test('deployment fails closed if a preview password was omitted',async t=>{
   const base=await startServer(t);assert.equal((await fetch(base)).status,503);assert.equal((await fetch(base+'/health')).status,200);
 });
 
+test('public mode serves the website without preview access and permits indexing',async t=>{
+  const base=await startServer(t,{PUBLIC_SITE:'1',PREVIEW_PASSWORD:'automated-test-only-password'});
+  const response=await fetch(base);const html=await response.text();
+  assert.equal(response.status,200);assert.match(html,/Reliable Comfort\./);assert.doesNotMatch(html,/Private website preview/);
+  assert.equal(response.headers.get('x-robots-tag'),null);assert.match(html,/name="robots" content="index,follow,max-image-preview:large"/);
+  assert.equal((await fetch(base+projects[0].src)).status,200);
+  assert.equal(await (await fetch(base+'/robots.txt')).text(),'User-agent: *\nAllow: /\n');
+  assert.equal((await (await fetch(base+'/health')).json()).privatePreview,false);
+});
+
 test('preview login returns to a service deep link and rejects external redirects',async t=>{
   const password='deep-link-test-password';const base=await startServer(t,{PREVIEW_PASSWORD:password});
   const locked=await (await fetch(base+'/maintenance?lang=es')).text();
