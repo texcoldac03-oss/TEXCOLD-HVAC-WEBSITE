@@ -8,6 +8,7 @@ const {createInquiryHandler,deliveryConfigured}=require('./lib/inquiries');
 const port=Number(process.env.PORT)||Number(process.argv[process.argv.indexOf('--port')+1])||3000;
 const publicDir=path.join(__dirname,'public');
 const password=process.env.PREVIEW_PASSWORD||'';
+const publicSite=process.env.PUBLIC_SITE==='1';
 const localPreview=process.env.LOCAL_PREVIEW==='1'&&!process.env.RAILWAY_ENVIRONMENT_ID;
 const contact={phone:process.env.CONTACT_PHONE||'+12812236761',displayPhone:process.env.CONTACT_PHONE_DISPLAY||'(281) 223-6761',email:process.env.CONTACT_EMAIL||'texcold@hotmail.com'};
 const maxBody=12000;
@@ -22,7 +23,7 @@ const validSession=req=>{
   if(!cookie)return false;const token=cookie.slice(cookieName.length+1),[expires,signature]=token.split('.');
   return /^\d{13}$/.test(expires||'')&&Number(expires)>Date.now()&&Number(expires)<=Date.now()+sessionLifetime+1000&&safeEqual(signature||'',sign(expires));
 };
-const headers={'x-content-type-options':'nosniff','referrer-policy':'same-origin','x-robots-tag':'noindex, nofollow, noarchive','x-frame-options':localPreview?'SAMEORIGIN':'DENY','permissions-policy':'camera=(), microphone=(), geolocation=()','content-security-policy':"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-src 'self'; frame-ancestors "+(localPreview?"'self'":"'none'")+"; form-action 'self'"};
+const headers={'x-content-type-options':'nosniff','referrer-policy':'same-origin',...(!publicSite?{'x-robots-tag':'noindex, nofollow, noarchive'}:{}),'x-frame-options':localPreview?'SAMEORIGIN':'DENY','permissions-policy':'camera=(), microphone=(), geolocation=()','content-security-policy':"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-src 'self'; frame-ancestors "+(localPreview?"'self'":"'none'")+"; form-action 'self'"};
 const json=(res,status,data)=>{res.writeHead(status,{...headers,'content-type':'application/json; charset=utf-8','cache-control':'no-store'});res.end(JSON.stringify(data));};
 const hits=new Map();
 function allowed(ip,limit=12,windowMs=60000){const now=Date.now();const entry=hits.get(ip)||[];const recent=entry.filter(t=>now-t<windowMs);if(recent.length>=limit)return false;recent.push(now);hits.set(ip,recent);if(hits.size>2000)hits.clear();return true;}
@@ -40,9 +41,9 @@ const server=http.createServer(async(req,res)=>{
   try{
     const url=new URL(req.url,'http://localhost');
     if(localPreview&&url.pathname==='/__qa/mobile')return sendHtml(req,res,200,'<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Texcold mobile QA</title><link rel="stylesheet" href="/styles.css"></head><body class="qa-body"><iframe class="qa-mobile" src="/" title="Mobile preview"></iframe></body></html>');
-    if((req.method==='GET'||req.method==='HEAD')&&url.pathname==='/health')return json(res,200,{ok:true,version:require('./package.json').version,privatePreview:!localPreview});
-    if(url.pathname==='/robots.txt'){res.writeHead(200,{...headers,'content-type':'text/plain'});return res.end('User-agent: *\nDisallow: /\n');}
-    if(req.method==='POST'&&url.pathname==='/preview-access'){
+    if((req.method==='GET'||req.method==='HEAD')&&url.pathname==='/health')return json(res,200,{ok:true,version:require('./package.json').version,privatePreview:!publicSite});
+    if(url.pathname==='/robots.txt'){res.writeHead(200,{...headers,'content-type':'text/plain'});return res.end(publicSite?'User-agent: *\nAllow: /\n':'User-agent: *\nDisallow: /\n');}
+    if(!publicSite&&req.method==='POST'&&url.pathname==='/preview-access'){
       if(!password)return sendHtml(req,res,503,loginPage('Preview access is not configured.'));
       const ip='login:'+(req.headers['x-forwarded-for']||req.socket.remoteAddress||'unknown');
       if(!allowed(ip,10,15*60000))return sendHtml(req,res,429,loginPage('Please try again later. / Intenta más tarde.'));
@@ -51,9 +52,9 @@ const server=http.createServer(async(req,res)=>{
       const expires=String(Date.now()+sessionLifetime);const secure=(req.headers['x-forwarded-proto']==='https'||Boolean(process.env.RAILWAY_ENVIRONMENT_ID))?'; Secure':'';
       res.writeHead(303,{...headers,'cache-control':'no-store','set-cookie':`${cookieName}=${expires}.${sign(expires)}; HttpOnly; SameSite=Lax; Path=/; Max-Age=${sessionLifetime/1000}${secure}`,'location':previewReturnPath(values.get('returnTo'))});return res.end();
     }
-    if(req.method==='POST'&&url.pathname==='/logout'){res.writeHead(303,{...headers,'cache-control':'no-store','set-cookie':`${cookieName}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`,'location':'/'});return res.end();}
+    if(!publicSite&&req.method==='POST'&&url.pathname==='/logout'){res.writeHead(303,{...headers,'cache-control':'no-store','set-cookie':`${cookieName}=; HttpOnly; SameSite=Lax; Path=/; Max-Age=0`,'location':'/'});return res.end();}
     const loginAsset=['/styles.css','/favicon.svg','/assets/texcold-logo.webp'].includes(url.pathname);
-    if(!loginAsset&&!validSession(req)){
+    if(!publicSite&&!loginAsset&&!validSession(req)){
       if(!password&&!localPreview)return sendHtml(req,res,503,loginPage('Private preview is being configured.'));
       if(url.pathname.startsWith('/api/')||url.pathname.startsWith('/assets/'))return json(res,401,{error:'PREVIEW_ACCESS_REQUIRED'});
       return sendHtml(req,res,200,loginPage(undefined,url.pathname+url.search));
@@ -62,7 +63,7 @@ const server=http.createServer(async(req,res)=>{
     if(req.method==='POST'&&url.pathname==='/api/inquiries')return submitInquiry(req,res);
     if(req.method!=='GET'&&req.method!=='HEAD'){res.writeHead(405,{...headers,'allow':'GET, HEAD'});return res.end('Method not allowed');}
     const pathname=url.pathname==='/index.html'?'/':url.pathname.replace(/\/$/,'')||'/';
-    const html=renderPage(pathname,url.searchParams.get('lang')==='es'?'es':'en',{...contact,deliveryReady:deliveryConfigured(process.env,contact.email)});
+    const html=renderPage(pathname,url.searchParams.get('lang')==='es'?'es':'en',{...contact,publicSite,deliveryReady:deliveryConfigured(process.env,contact.email)});
     if(html!==null)return sendHtml(req,res,200,html);
     if(!/^\/(?:styles\.css|app\.js|favicon\.svg|assets\/[a-z0-9_./-]+)$/.test(url.pathname)||url.pathname.includes('..')){
       res.writeHead(404,{...headers,'content-type':'text/plain; charset=utf-8'});return res.end('Page not found.');
@@ -76,4 +77,4 @@ const server=http.createServer(async(req,res)=>{
     if(req.method==='HEAD')return res.end();fs.createReadStream(file).pipe(res);
   }catch(error){if(!res.headersSent)json(res,error.message==='BODY_TOO_LARGE'?413:500,{error:error.message==='BODY_TOO_LARGE'?'Request too large':'Server error'});else res.end();}
 });
-server.listen(port,'0.0.0.0',()=>console.log('Texcold staging listening on '+port));
+server.listen(port,'0.0.0.0',()=>console.log(`Texcold ${publicSite?'public website':'staging'} listening on ${port}`));
