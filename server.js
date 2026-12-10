@@ -11,6 +11,8 @@ const password=process.env.PREVIEW_PASSWORD||'';
 const publicSite=process.env.PUBLIC_SITE==='1';
 const localPreview=process.env.LOCAL_PREVIEW==='1'&&!process.env.RAILWAY_ENVIRONMENT_ID;
 const contact={phone:process.env.CONTACT_PHONE||'+12812236761',displayPhone:process.env.CONTACT_PHONE_DISPLAY||'(281) 223-6761',email:process.env.CONTACT_EMAIL||'texcold@hotmail.com'};
+const siteOrigin='https://www.texcoldhvacservice.com';
+const publicRoutes=['/',...Object.keys(services).map(name=>'/'+name),'/our-work','/about','/contact'];
 const maxBody=12000;
 const cookieName='texcold_preview';
 const sessionLifetime=12*60*60*1000;
@@ -33,6 +35,7 @@ function previewReturnPath(value){
   try{const target=new URL(value,'http://localhost');return target.origin==='http://localhost'&&previewRoutes.has(target.pathname)?target.pathname+target.search+target.hash:'/';}catch{return '/';}
 }
 const htmlAttribute=value=>String(value).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const sitemapXml=()=>`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${publicRoutes.map(route=>`  <url><loc>${siteOrigin}${route}</loc></url>`).join('\n')}\n</urlset>\n`;
 const loginPage=(error,returnTo='/')=>`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>Texcold — Private Preview</title><link rel="stylesheet" href="/styles.css?v=${require('./package.json').version}"><link rel="icon" href="/favicon.svg"></head><body class="auth-body"><main class="auth-card"><img class="auth-logo" src="/assets/texcold-logo.webp" alt="Texcold Heating and A/C Services" width="1774" height="887"><p class="eyebrow">TEXCOLD · STAGING</p><h1>Private website preview</h1><p class="muted">Enter your preview key to see the updated website.<br>Ingresa tu clave para ver la página actualizada.</p>${error?'<p class="auth-error" role="alert">'+error+'</p>':''}<form method="post" action="/preview-access"><input type="hidden" name="returnTo" value="${htmlAttribute(previewReturnPath(returnTo))}"><label for="preview-key">Preview key / Clave de acceso<input id="preview-key" name="password" type="password" autocomplete="current-password" required autofocus maxlength="200"></label><button class="btn" type="submit">Open preview / Abrir página →</button></form></main></body></html>`;
 const sendHtml=(req,res,status,html)=>{res.writeHead(status,{...headers,'content-type':'text/html; charset=utf-8','cache-control':'no-store'});if(req.method==='HEAD')return res.end();res.end(html);};
 async function readBody(req){let body='';for await(const chunk of req){body+=chunk;if(body.length>maxBody)throw new Error('BODY_TOO_LARGE');}return body;}
@@ -42,7 +45,13 @@ const server=http.createServer(async(req,res)=>{
     const url=new URL(req.url,'http://localhost');
     if(localPreview&&url.pathname==='/__qa/mobile')return sendHtml(req,res,200,'<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>Texcold mobile QA</title><link rel="stylesheet" href="/styles.css"></head><body class="qa-body"><iframe class="qa-mobile" src="/" title="Mobile preview"></iframe></body></html>');
     if((req.method==='GET'||req.method==='HEAD')&&url.pathname==='/health')return json(res,200,{ok:true,version:require('./package.json').version,privatePreview:!publicSite});
-    if(url.pathname==='/robots.txt'){res.writeHead(200,{...headers,'content-type':'text/plain'});return res.end(publicSite?'User-agent: *\nAllow: /\n':'User-agent: *\nDisallow: /\n');}
+    if(url.pathname==='/robots.txt'){res.writeHead(200,{...headers,'content-type':'text/plain; charset=utf-8'});return res.end(publicSite?`User-agent: *\nAllow: /\nSitemap: ${siteOrigin}/sitemap.xml\n`:'User-agent: *\nDisallow: /\n');}
+    if(publicSite&&(req.method==='GET'||req.method==='HEAD')&&url.pathname==='/sitemap.xml'){
+      const body=sitemapXml();
+      res.writeHead(200,{...headers,'content-type':'application/xml; charset=utf-8','cache-control':'public, max-age=3600','content-length':Buffer.byteLength(body)});
+      if(req.method==='HEAD')return res.end();
+      return res.end(body);
+    }
     if(!publicSite&&req.method==='POST'&&url.pathname==='/preview-access'){
       if(!password)return sendHtml(req,res,503,loginPage('Preview access is not configured.'));
       const ip='login:'+(req.headers['x-forwarded-for']||req.socket.remoteAddress||'unknown');

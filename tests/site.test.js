@@ -74,7 +74,14 @@ test('public mode serves the website without preview access and permits indexing
   assert.equal(response.status,200);assert.match(html,/Reliable Comfort\./);assert.doesNotMatch(html,/Private website preview/);
   assert.equal(response.headers.get('x-robots-tag'),null);assert.match(html,/name="robots" content="index,follow,max-image-preview:large"/);
   assert.equal((await fetch(base+projects[0].src)).status,200);
-  assert.equal(await (await fetch(base+'/robots.txt')).text(),'User-agent: *\nAllow: /\n');
+  assert.equal(await (await fetch(base+'/robots.txt')).text(),'User-agent: *\nAllow: /\nSitemap: https://www.texcoldhvacservice.com/sitemap.xml\n');
+  const sitemapResponse=await fetch(base+'/sitemap.xml');
+  const sitemap=await sitemapResponse.text();
+  assert.equal(sitemapResponse.status,200);
+  assert.match(sitemapResponse.headers.get('content-type'),/^application\/xml/);
+  for(const route of ['/','/maintenance','/service','/installation','/repair','/commercial','/generators','/our-work','/about','/contact']){
+    assert.match(sitemap,new RegExp(`<loc>https://www\\.texcoldhvacservice\\.com${route==='/'?'\\/':route.replaceAll('/','\\/')}<\\/loc>`));
+  }
   assert.equal((await (await fetch(base+'/health')).json()).privatePreview,false);
 });
 
