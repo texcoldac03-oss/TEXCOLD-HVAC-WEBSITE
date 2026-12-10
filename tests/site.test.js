@@ -110,6 +110,16 @@ test('published pages include complete bilingual SEO metadata and valid structur
   assert.equal(titles.size,routes.length*2);assert.equal(descriptions.size,routes.length*2);
 });
 
+test('public analytics tracks business conversions without customer details',()=>{
+  const analytics=fs.readFileSync(path.join(__dirname,'../public/analytics.js'),'utf8');
+  const app=fs.readFileSync(path.join(__dirname,'../public/app.js'),'utf8');
+  for(const event of ['click_to_call','quote_request_click','language_change','service_selector_complete','generate_lead'])assert.match(analytics,new RegExp(event));
+  assert.match(app,/name:'generate_lead'/);assert.match(app,/name:'service_selector_complete'/);
+  assert.doesNotMatch(analytics,/\b(?:email|phone|address|name)\s*:/);
+  assert.match(renderPage('/', 'en', {publicSite:true,analyticsId:'G-NNBX211FCG'}),/analytics\.js[^>]+G-NNBX211FCG/);
+  assert.doesNotMatch(renderPage('/', 'en', {publicSite:false,analyticsId:'G-NNBX211FCG'}),/analytics\.js/);
+});
+
 test('preview login returns to a service deep link and rejects external redirects',async t=>{
   const password='deep-link-test-password';const base=await startServer(t,{PREVIEW_PASSWORD:password});
   const locked=await (await fetch(base+'/maintenance?lang=es')).text();
