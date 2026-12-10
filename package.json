@@ -1,6 +1,6 @@
 {
   "name": "texcold-hvac-website",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "private": true,
   "description": "Private Texcold staging website, real project gallery and interactive service guide",
   "scripts": {
@@ -12,4 +12,3 @@
     "node": ">=20"
   }
 }
-
