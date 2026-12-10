@@ -14,6 +14,7 @@ test('all published routes, internal links, anchors and project images resolve i
     const ids=[...html.matchAll(/\bid="([^"]+)"/g)].map(m=>m[1]);assert.equal(ids.length,new Set(ids).size,`duplicate id in ${route}`);
     for(const [,href] of html.matchAll(/href="([^"?]+)(?:\?[^"#]*)?(?:#[^"]*)?"/g)){
       if(href==='https://maps.app.goo.gl/ERhRFbynu8uMsAgRA'||href==='https://search.google.com/local/writereview')continue;
+      if(/^https?:\/\//.test(href))continue;
       if(href.startsWith('mailto:')||href.startsWith('tel:')||href.startsWith('?'))continue;
       if(href.startsWith('#')){assert.ok(ids.includes(href.slice(1)),`missing anchor ${href} on ${route}`);continue;}
       const pathname=href.split('#')[0];assert.ok(routes.includes(pathname)||fs.existsSync(path.join(__dirname,'../public',pathname)),`broken link ${href} on ${route}`);
@@ -83,6 +84,30 @@ test('public mode serves the website without preview access and permits indexing
     assert.match(sitemap,new RegExp(`<loc>https://www\\.texcoldhvacservice\\.com${route==='/'?'\\/':route.replaceAll('/','\\/')}<\\/loc>`));
   }
   assert.equal((await (await fetch(base+'/health')).json()).privatePreview,false);
+});
+
+test('published pages include complete bilingual SEO metadata and valid structured data',()=>{
+  const routes=['/','/our-work','/about','/contact',...Object.keys(services).map(s=>'/'+s)];
+  const titles=new Set(),descriptions=new Set();
+  for(const lang of ['en','es'])for(const route of routes){
+    const html=renderPage(route,lang,{publicSite:true,email:'services@texcoldhvacservice.com'});
+    const canonical='https://www.texcoldhvacservice.com'+route+(lang==='es'?'?lang=es':'');
+    assert.ok(html.includes(`<link rel="canonical" href="${canonical}">`),`${route} ${lang}`);
+    assert.match(html,/hreflang="en-US"/);assert.match(html,/hreflang="es-US"/);assert.match(html,/hreflang="x-default"/);
+    assert.match(html,/property="og:title"/);assert.match(html,/name="twitter:card" content="summary_large_image"/);
+    const title=html.match(/<title>([^<]+)<\/title>/)[1],description=html.match(/<meta name="description" content="([^"]+)"/)[1];
+    assert.ok(title.length>=25&&title.length<=75,title);assert.ok(description.length>=100&&description.length<=180,description);
+    titles.add(title);descriptions.add(description);
+    const structured=JSON.parse(html.match(/<script type="application\/ld\+json">([^<]+)<\/script>/)[1]);
+    assert.equal(structured['@context'],'https://schema.org');
+    assert.ok(structured['@graph'].some(item=>item['@type']==='HVACBusiness'));
+    assert.ok(structured['@graph'].some(item=>item['@type']==='WebPage'&&item.url===canonical));
+    if(services[route.slice(1)]){
+      assert.ok(structured['@graph'].some(item=>item['@type']==='Service'));
+      assert.ok(structured['@graph'].some(item=>item['@type']==='FAQPage'&&item.mainEntity.length===services[route.slice(1)].faq.length));
+    }
+  }
+  assert.equal(titles.size,routes.length*2);assert.equal(descriptions.size,routes.length*2);
 });
 
 test('preview login returns to a service deep link and rejects external redirects',async t=>{
