@@ -10,7 +10,7 @@ const publicDir=path.join(__dirname,'public');
 const password=process.env.PREVIEW_PASSWORD||'';
 const publicSite=process.env.PUBLIC_SITE==='1';
 const localPreview=process.env.LOCAL_PREVIEW==='1'&&!process.env.RAILWAY_ENVIRONMENT_ID;
-const contact={phone:process.env.CONTACT_PHONE||'+12812236761',displayPhone:process.env.CONTACT_PHONE_DISPLAY||'(281) 223-6761',email:process.env.CONTACT_EMAIL||'texcold@hotmail.com'};
+const contact={phone:process.env.CONTACT_PHONE||'+12812236761',displayPhone:process.env.CONTACT_PHONE_DISPLAY||'(281) 223-6761',email:process.env.CONTACT_EMAIL||'texcold@hotmail.com',analyticsId:process.env.GOOGLE_ANALYTICS_ID||'G-NNBX211FCG'};
 const siteOrigin='https://www.texcoldhvacservice.com';
 const publicRoutes=['/',...Object.keys(services).map(name=>'/'+name),'/our-work','/about','/contact'];
 const maxBody=12000;
@@ -25,7 +25,7 @@ const validSession=req=>{
   if(!cookie)return false;const token=cookie.slice(cookieName.length+1),[expires,signature]=token.split('.');
   return /^\d{13}$/.test(expires||'')&&Number(expires)>Date.now()&&Number(expires)<=Date.now()+sessionLifetime+1000&&safeEqual(signature||'',sign(expires));
 };
-const headers={'x-content-type-options':'nosniff','referrer-policy':'same-origin',...(!publicSite?{'x-robots-tag':'noindex, nofollow, noarchive'}:{}),'x-frame-options':localPreview?'SAMEORIGIN':'DENY','permissions-policy':'camera=(), microphone=(), geolocation=()','content-security-policy':"default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-src 'self'; frame-ancestors "+(localPreview?"'self'":"'none'")+"; form-action 'self'"};
+const headers={'x-content-type-options':'nosniff','referrer-policy':'same-origin',...(!publicSite?{'x-robots-tag':'noindex, nofollow, noarchive'}:{}),'x-frame-options':localPreview?'SAMEORIGIN':'DENY','permissions-policy':'camera=(), microphone=(), geolocation=()','content-security-policy':"default-src 'self'; script-src 'self' https://www.googletagmanager.com; style-src 'self'; img-src 'self' data: https://www.google-analytics.com; connect-src 'self' https://www.google-analytics.com https://*.google-analytics.com; object-src 'none'; base-uri 'self'; frame-src 'self'; frame-ancestors "+(localPreview?"'self'":"'none'")+"; form-action 'self'"};
 const json=(res,status,data)=>{res.writeHead(status,{...headers,'content-type':'application/json; charset=utf-8','cache-control':'no-store'});res.end(JSON.stringify(data));};
 const hits=new Map();
 function allowed(ip,limit=12,windowMs=60000){const now=Date.now();const entry=hits.get(ip)||[];const recent=entry.filter(t=>now-t<windowMs);if(recent.length>=limit)return false;recent.push(now);hits.set(ip,recent);if(hits.size>2000)hits.clear();return true;}
@@ -74,7 +74,7 @@ const server=http.createServer(async(req,res)=>{
     const pathname=url.pathname==='/index.html'?'/':url.pathname.replace(/\/$/,'')||'/';
     const html=renderPage(pathname,url.searchParams.get('lang')==='es'?'es':'en',{...contact,publicSite,deliveryReady:deliveryConfigured(process.env,contact.email)});
     if(html!==null)return sendHtml(req,res,200,html);
-    if(!/^\/(?:styles\.css|app\.js|favicon\.svg|assets\/[a-z0-9_./-]+)$/.test(url.pathname)||url.pathname.includes('..')){
+    if(!/^\/(?:styles\.css|app\.js|analytics\.js|favicon\.svg|assets\/[a-z0-9_./-]+)$/.test(url.pathname)||url.pathname.includes('..')){
       res.writeHead(404,{...headers,'content-type':'text/plain; charset=utf-8'});return res.end('Page not found.');
     }
     const file=path.resolve(publicDir,'.'+url.pathname);
@@ -87,3 +87,4 @@ const server=http.createServer(async(req,res)=>{
   }catch(error){if(!res.headersSent)json(res,error.message==='BODY_TOO_LARGE'?413:500,{error:error.message==='BODY_TOO_LARGE'?'Request too large':'Server error'});else res.end();}
 });
 server.listen(port,'0.0.0.0',()=>console.log(`Texcold ${publicSite?'public website':'staging'} listening on ${port}`));
+
