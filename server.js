@@ -10,7 +10,7 @@ const publicDir=path.join(__dirname,'public');
 const password=process.env.PREVIEW_PASSWORD||'';
 const publicSite=process.env.PUBLIC_SITE==='1';
 const localPreview=process.env.LOCAL_PREVIEW==='1'&&!process.env.RAILWAY_ENVIRONMENT_ID;
-const contact={phone:process.env.CONTACT_PHONE||'+12812236761',displayPhone:process.env.CONTACT_PHONE_DISPLAY||'(281) 223-6761',email:process.env.CONTACT_EMAIL||'texcold@hotmail.com',analyticsId:process.env.GOOGLE_ANALYTICS_ID||'G-NNBX211FCG'};
+const contact={phone:process.env.CONTACT_PHONE||'+12812236761',displayPhone:process.env.CONTACT_PHONE_DISPLAY||'(281) 223-6761',email:process.env.CONTACT_EMAIL||'texcold@hotmail.com',analyticsId:process.env.GOOGLE_ANALYTICS_ID||'G-NNBX211FCG',aiReady:Boolean(process.env.OPENAI_API_KEY),whatsappPhone:(process.env.WHATSAPP_PHONE||'').replace(/\D/g,'')};
 const siteOrigin='https://www.texcoldhvacservice.com';
 const publicRoutes=['/',...Object.keys(services).map(name=>'/'+name),'/our-work','/about','/contact'];
 const maxBody=12000;
@@ -74,7 +74,7 @@ const server=http.createServer(async(req,res)=>{
     const pathname=url.pathname==='/index.html'?'/':url.pathname.replace(/\/$/,'')||'/';
     const html=renderPage(pathname,url.searchParams.get('lang')==='es'?'es':'en',{...contact,publicSite,deliveryReady:deliveryConfigured(process.env,contact.email)});
     if(html!==null)return sendHtml(req,res,200,html);
-    if(!/^\/(?:styles\.css|app\.js|analytics\.js|favicon\.svg|assets\/[a-z0-9_./-]+)$/.test(url.pathname)||url.pathname.includes('..')){
+    if(!/^\/(?:styles\.css|assistant\.css|app\.js|analytics\.js|favicon\.svg|assets\/[a-z0-9_./-]+)$/.test(url.pathname)||url.pathname.includes('..')){
       res.writeHead(404,{...headers,'content-type':'text/plain; charset=utf-8'});return res.end('Page not found.');
     }
     const file=path.resolve(publicDir,'.'+url.pathname);

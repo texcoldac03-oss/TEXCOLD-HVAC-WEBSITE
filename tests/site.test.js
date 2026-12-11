@@ -120,6 +120,16 @@ test('public analytics tracks business conversions without customer details',()=
   assert.doesNotMatch(renderPage('/', 'en', {publicSite:false,analyticsId:'G-NNBX211FCG'}),/analytics\.js/);
 });
 
+test('AI assistant and WhatsApp handoff are rendered only when configured',()=>{
+  const disabled=renderPage('/', 'en', {publicSite:true});
+  assert.doesNotMatch(disabled,/data-assistant|wa\.me/);
+  const enabled=renderPage('/', 'en', {publicSite:true,aiReady:true,whatsappPhone:'12812236761'});
+  assert.match(enabled,/data-assistant/);assert.match(enabled,/Texcold AI/);assert.match(enabled,/https:\/\/wa\.me\/12812236761/);
+  assert.doesNotMatch(enabled,/OPENAI_API_KEY|Bearer /);
+  const spanish=renderPage('/', 'es', {publicSite:true,aiReady:true});
+  assert.match(spanish,/Pregunta a Texcold IA/);assert.match(spanish,/Asistente virtual/);
+});
+
 test('preview login returns to a service deep link and rejects external redirects',async t=>{
   const password='deep-link-test-password';const base=await startServer(t,{PREVIEW_PASSWORD:password});
   const locked=await (await fetch(base+'/maintenance?lang=es')).text();

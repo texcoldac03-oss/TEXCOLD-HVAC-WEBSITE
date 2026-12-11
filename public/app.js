@@ -125,4 +125,36 @@
     });
     $('#copy-request').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('#request-summary').value);$('#copy-status').textContent=t('Copied. You can paste your quote request into an email or message.','Copiado. Puedes pegar tu solicitud de cotización en un correo o mensaje.');}catch{$('#request-summary').focus();$('#request-summary').select();$('#copy-status').textContent=t('Select and copy the details above.','Selecciona y copia los detalles de arriba.');}});
   }
+
+  const assistant=$('[data-assistant]');
+  if(assistant){
+    const launcher=assistant.querySelector('.assistant-launcher');
+    const panel=assistant.querySelector('.assistant-panel');
+    const close=assistant.querySelector('.assistant-close');
+    const chatForm=assistant.querySelector('.assistant-form');
+    const input=assistant.querySelector('#assistant-input');
+    const messages=assistant.querySelector('#assistant-messages');
+    const quick=assistant.querySelector('.assistant-quick');
+    const history=[];
+    let sending=false;
+    const setOpen=open=>{panel.hidden=!open;launcher.setAttribute('aria-expanded',String(open));if(open)input.focus();else launcher.focus();};
+    const addMessage=(role,content)=>{const message=document.createElement('p');message.className='assistant-message assistant-message--'+(role==='user'?'user':'bot');message.textContent=content;messages.append(message);messages.scrollTop=messages.scrollHeight;};
+    async function sendMessage(content){
+      const message=content.trim();if(!message||sending)return;
+      sending=true;addMessage('user',message);input.value='';input.disabled=true;chatForm.querySelector('button').disabled=true;quick.hidden=true;
+      const waiting=document.createElement('p');waiting.className='assistant-message assistant-message--bot assistant-message--waiting';waiting.textContent=t('One moment…','Un momento…');messages.append(waiting);messages.scrollTop=messages.scrollHeight;
+      try{
+        const response=await fetch('/api/chat',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({message,history}),signal:AbortSignal.timeout(20000)});
+        const result=await response.json();waiting.remove();
+        if(!response.ok||!result.answer)throw new Error('unavailable');
+        addMessage('assistant',result.answer);history.push({role:'user',content:message},{role:'assistant',content:result.answer});if(history.length>8)history.splice(0,history.length-8);
+      }catch{waiting.remove();addMessage('assistant',t('I cannot answer right now. Please call Texcold or use the service request form.','No puedo responder en este momento. Llama a Texcold o utiliza el formulario de servicio.'));}
+      finally{sending=false;input.disabled=false;chatForm.querySelector('button').disabled=false;input.focus();}
+    }
+    launcher.addEventListener('click',()=>setOpen(panel.hidden));close.addEventListener('click',()=>setOpen(false));
+    chatForm.addEventListener('submit',event=>{event.preventDefault();sendMessage(input.value);});
+    input.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendMessage(input.value);}});
+    quick.addEventListener('click',event=>{const button=event.target.closest('button');if(button)sendMessage(button.textContent);});
+    document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!panel.hidden)setOpen(false);});
+  }
 })();
