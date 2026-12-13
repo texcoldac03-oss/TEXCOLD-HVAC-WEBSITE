@@ -152,6 +152,9 @@
       finally{sending=false;input.disabled=false;chatForm.querySelector('button').disabled=false;input.focus();}
     }
     launcher.addEventListener('click',()=>setOpen(panel.hidden));close.addEventListener('click',()=>setOpen(false));
+    const assistantLanguage=assistant.querySelector('.assistant-language');
+    assistantLanguage?.addEventListener('click',()=>{try{sessionStorage.setItem('texcold-assistant-open','1');}catch{}});
+    try{if(sessionStorage.getItem('texcold-assistant-open')==='1'){sessionStorage.removeItem('texcold-assistant-open');setOpen(true);}}catch{}
     chatForm.addEventListener('submit',event=>{event.preventDefault();sendMessage(input.value);});
     input.addEventListener('keydown',event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendMessage(input.value);}});
     quick.addEventListener('click',event=>{const button=event.target.closest('button');if(button)sendMessage(button.textContent);});
